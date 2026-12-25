@@ -1,6 +1,8 @@
 local Allowlist = require(script.Parent.Detection.Allowlist)
+local ClientReport = require(script.Parent.Detection.ClientReport)
 local Noise = require(script.Parent.Detection.Noise)
 local Policy = require(script.Parent.Detection.Policy)
+local Traceback = require(script.Parent.Detection.Traceback)
 local Types = require(script.Parent:WaitForChild("Types"))
 local Protocol = require(script:WaitForChild("Protocol"))
 
@@ -9,6 +11,7 @@ export type Options = {
 	Window: number?,
 	MaximumStringLength: number?,
 	MaximumFrames: number?,
+	RejectForeignFrames: boolean?,
 }
 
 local function SentryClientRelay(Options: Options?): Types.Integration
@@ -46,6 +49,12 @@ local function SentryClientRelay(Options: Options?): Types.Integration
 				MaximumFrames = Settings.MaximumFrames,
 			}
 
+			local Game = Context.Services.Game
+
+			local function IsGameRoot(Name: string): boolean
+				return Game:FindFirstChild(Name) ~= nil
+			end
+
 			local function IsAcceptable(Clean: any): boolean
 				if Policy.IsInternalText(Clean.traceback) then return false end
 				if Noise.IsBlocked(Clean.traceback) ~= nil then return false end
@@ -53,6 +62,12 @@ local function SentryClientRelay(Options: Options?): Types.Integration
 				local Exceptions = Clean.event.exception
 
 				if Exceptions ~= nil then
+					if Settings.RejectForeignFrames ~= false then
+						if not ClientReport.CheckFrames(Traceback.Parse(Clean.traceback), IsGameRoot) then
+							return false
+						end
+					end
+
 					for _, Exception in Exceptions do
 						if Policy.IsInternalText(Exception.value) then return false end
 						if Noise.IsBlocked(Exception.value) ~= nil then return false end
@@ -109,7 +124,9 @@ local function SentryClientRelay(Options: Options?): Types.Integration
 
 					local Clean = Protocol.SanitizeEnvelope(Envelope, Limits)
 
-					if not IsAcceptable(Clean) then return end
+					Clean.event = ClientReport.Reduce(Clean.event)
+
+					if Clean.event == nil or not IsAcceptable(Clean) then return end
 
 					local Hub = Context.Hub:Clone()
 

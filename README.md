@@ -49,7 +49,7 @@ in `wally.toml`:
 
 ```toml
 [dependencies]
-SentryRoblox = "spiraljng/sentryroblox@2.1.0"
+SentryRoblox = "spiraljng/sentryroblox@2.5.0"
 ```
 
 ```sh
@@ -326,7 +326,7 @@ A snapshot of the list ships inside the SDK. It is what filters when HTTP reques
 | `RefreshInterval` | `number` | `3600`                      |
 | `ExtraRules`      | `{Rule}` | `{}`                        |
 
-A rule is `{ Id, Match, Type }`, where `Type` is `"substring"` or `"pattern"` (a Lua pattern). `ExtraRules` are merged over the fetched list
+A rule is `{ Id, Match, Type }`, where `Type` is `"substring"` or `"pattern"` (a Lua pattern). `ExtraRules` are merged over the fetched list, so a rule with the same `Id` as a built-in one replaces it
 
 ```lua
 SentryRoblox:Init({
@@ -434,7 +434,13 @@ Client errors are unaffected. They carry a traceback, so their origin is known a
 
 An error raised by injected code arrives with a stack frame that has a line number and no script name, because the engine cannot name a script that is not in the game. Any event whose traceback contains such a frame is dropped before it is sent
 
-That needs no signature and does not go stale, since a script in the game cannot produce a nameless frame. Replace the built-in to keep those events instead:
+That needs no signature and does not go stale, since a script in the game cannot produce a nameless frame
+
+Injected code can also be loaded under a name of its own choosing. A client error is therefore kept only when every frame starts at something directly under `game`, such as `ReplicatedStorage` or `Players`, and an error with no usable traceback is dropped. The server makes this check, so a client cannot skip it. `SentryClientRelay({ RejectForeignFrames = false })` turns it off
+
+One limit remains: a player who fires the relay by hand with a made-up traceback that names real services looks the same as a real client. The per-player rate limit is what contains that
+
+To keep events with nameless frames, replace the built-in:
 
 ```lua
 Integrations = { SentryRoblox.Integrations.StackProcessor({ RejectInjectedFrames = false }) }
@@ -567,7 +573,7 @@ end
 local Lines = { "-- Generated. Do not edit.", "return {" }
 
 for _, Entry in Entries do
-	table.insert(Lines, `\t[{Serde.encode("json", Entry.Path)}] = {Serde.encode("json", Fs.readFile(Entry.File))},`)
+	table.insert(Lines, `\t[{Serde.encode("json", Entry.Path)}] = {Serde.encode("json", fs.readFile(Entry.File))},`)
 end
 
 table.insert(Lines, "}")

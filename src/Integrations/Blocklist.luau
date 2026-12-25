@@ -21,6 +21,12 @@ local function Blocklist(Options: Options?): Types.Integration
 		local Compiled = Noise.Compile({ rules = Settings.ExtraRules })
 
 		if Compiled ~= nil then Extra = Compiled end
+
+		local Ignored = #Settings.ExtraRules - #Extra
+
+		if Ignored > 0 then
+			print(`[SentryRoblox] ignored {Ignored} of {#Settings.ExtraRules} ExtraRules, each needs an Id and a Match`)
+		end
 	end
 
 	local State = {

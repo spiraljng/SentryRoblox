@@ -9,15 +9,20 @@ local tiniest = require("../lune_packages/tiniest_lune").configure({
 local Specs = {
 	"Allowlist",
 	"Changelog",
+	"ClientReport",
 	"Dsn",
+	"Integrations",
 	"Noise",
 	"PlayerRegistry",
 	"Policy",
 	"Protocol",
 	"RateLimit",
+	"Repeats",
+	"Retry",
 	"Scrubber",
 	"Table",
 	"Traceback",
+	"Transport",
 	"UserIdentity",
 }
 

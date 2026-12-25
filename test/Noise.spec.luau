@@ -52,6 +52,20 @@ return function(t)
 			t.expect(Reason).never_is(nil)
 		end)
 
+		t.test("reads the documented Id, Match and Type spelling", function()
+			local Rules = Noise.Compile({ rules = { { Id = "backpack", Match = "^Backpack", Type = "pattern" } } })
+
+			t.expect(Rules).never_is(nil)
+			t.expect((Rules :: any)[1].Id).is("backpack")
+			t.expect((Rules :: any)[1].Type).is("pattern")
+		end)
+
+		t.test("reads back the rules the server pushes to clients", function()
+			local Rules = Noise.Compile({ rules = Noise.Fallback })
+
+			t.expect(#(Rules :: any)).is(#Noise.Fallback)
+		end)
+
 		t.test("defaults the type to substring", function()
 			local Rules = Noise.Compile({ rules = { { id = "plain", match = "plain text" } } })
 

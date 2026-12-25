@@ -2,9 +2,9 @@ local RunService = game:GetService("RunService")
 local ScriptContext = game:GetService("ScriptContext")
 local LogService = game:GetService("LogService")
 
+local Capture = require(script.Parent.Parent:WaitForChild("Capture"))
 local Allowlist = require(script.Parent.Parent.Detection.Allowlist)
 local Noise = require(script.Parent.Parent.Detection.Noise)
-local Policy = require(script.Parent.Parent.Detection.Policy)
 
 if not RunService:IsClient() then return end
 
@@ -28,9 +28,6 @@ pcall(function()
 	(Relay :: RemoteEvent):FireServer({ kind = "config" })
 end)
 
-local LocationPrefix = "^[^:]+:%d+: (.+)$"
-local SelfPattern = "SentryRoblox"
-
 local function Forward(Event: any, TracebackText: string?): ()
 	pcall(function()
 		(Relay :: RemoteEvent):FireServer({
@@ -41,35 +38,19 @@ local function Forward(Event: any, TracebackText: string?): ()
 end
 
 ScriptContext.Error:Connect(function(Message: string, TracebackText: string, Origin: any)
-	local Keep = Policy.Decide(Origin, TracebackText, game)
+	local Event = Capture.Error(Message, TracebackText, Origin, game)
 
-	if not Keep then return end
+	if Event == nil then return end
 
-	if Noise.IsBlocked(Message) ~= nil or Noise.IsBlocked(TracebackText) ~= nil then return end
-
-	Forward({
-		level = "error",
-		exception = {
-			{
-				type = "Error",
-				value = string.match(Message, LocationPrefix) or Message,
-				mechanism = {
-					type = "generic",
-					handled = false,
-				},
-			},
-		},
-	}, TracebackText)
+	Forward(Event, TracebackText)
 end)
 
 LogService.MessageOut:Connect(function(Message: string, MessageType: Enum.MessageType)
 	if MessageType ~= Enum.MessageType.MessageWarning then return end
 
-	if string.find(Message, SelfPattern, 1, true) ~= nil then return end
+	if Capture.IsOwnOutput(Message) then return end
 
-	if Policy.IsInternalText(Message) then return end
-
-	if Noise.IsBlocked(Message) ~= nil then return end
+	if Capture.IsNoise(Message) then return end
 
 	if not Allowlist.Matches(Allow, Message) then return end
 

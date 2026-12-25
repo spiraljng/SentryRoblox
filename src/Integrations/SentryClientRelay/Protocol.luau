@@ -95,7 +95,7 @@ local function LimitFrames(Stacktrace: any, Maximum: number): any
 
 	local Trimmed = {}
 
-	for Index, Frame in Frames do
+	for Index, Frame in ipairs(Frames) do
 		if Index > Maximum then break end
 
 		if type(Frame) == "table" then
@@ -137,7 +137,7 @@ function Protocol.Sanitize(Payload: any, Limits: Limits?): any
 		if Key == "exception" then
 			local Exceptions = {}
 
-			for Index, Exception in Value do
+			for Index, Exception in ipairs(Value) do
 				if Index > (Settings.MaximumExceptions or Protocol.Defaults.MaximumExceptions) then break end
 
 				if type(Exception) == "table" then

@@ -3,6 +3,7 @@ local HttpService = game:GetService("HttpService")
 local Types = require(script.Parent:WaitForChild("Types"))
 local Dsn = require(script:WaitForChild("Dsn"))
 local RateLimit = require(script:WaitForChild("RateLimit"))
+local Retry = require(script:WaitForChild("Retry"))
 
 local HoldUntil = 0
 
@@ -34,7 +35,12 @@ local function RequestAsync(Request: { [string]: any }): any
 
 	local CallSuccess, Response = pcall(HttpService.RequestAsync, HttpService, Request)
 
-	if not CallSuccess then return Failure(400, "RequestFailed", `{tostring(Response)}\n{debug.traceback()}`) end
+	if not CallSuccess then
+		local Failed = Failure(400, "RequestFailed", `{tostring(Response)}\n{debug.traceback()}`)
+		Failed.Transient = true
+
+		return Failed
+	end
 
 	HoldUntil = RateLimit.Resolve(Response.Headers, Response.StatusCode, Now) or 0
 
@@ -74,9 +80,9 @@ local function PostEnvelope(BaseUrl: string, AuthHeader: string, Body: string): 
 	})
 end
 
-function Transport.CaptureEvent(self: Transport, EncodedPayload: string, EventId: string?): any
-	local BaseUrl = self.BaseUrl
-	local AuthHeader = self.AuthHeader
+local function PostEvent(EncodedPayload: string, EventId: string?): any
+	local BaseUrl = Transport.BaseUrl
+	local AuthHeader = Transport.AuthHeader
 
 	if BaseUrl == nil or AuthHeader == nil then return Failure(0, "NotInitialised") end
 
@@ -88,6 +94,34 @@ function Transport.CaptureEvent(self: Transport, EncodedPayload: string, EventId
 			sent_at = DateTime.now():ToIsoDate(),
 		}, "event", EncodedPayload)
 	)
+end
+
+local function IsTransient(Response: any): boolean
+	return Response.Transient == true or Retry.IsTransient(Response.StatusCode)
+end
+
+local Pending = Retry.new({
+	Send = function(Item: Retry.Item): boolean
+		local Response = PostEvent(Item.Body, Item.EventId)
+
+		return Response.StatusCode ~= 429 and not IsTransient(Response)
+	end,
+	Schedule = function(Delay: number, Callback: () -> ())
+		task.delay(Delay, Callback)
+	end,
+	Clock = os.clock,
+})
+
+function Transport.CaptureEvent(_self: Transport, EncodedPayload: string, EventId: string?): any
+	local Response = PostEvent(EncodedPayload, EventId)
+
+	if IsTransient(Response) then Retry.Push(Pending, EncodedPayload, EventId) end
+
+	return Response
+end
+
+function Transport.Flush(_self: Transport, Timeout: number?): boolean
+	return Retry.Drain(Pending, os.clock() + (Timeout or 5))
 end
 
 function Transport.CaptureEnvelope(self: Transport, Payload: { [string]: any }): any

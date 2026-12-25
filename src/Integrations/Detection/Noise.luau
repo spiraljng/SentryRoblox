@@ -100,9 +100,9 @@ function Noise.Compile(Payload: any): ({ Rule }?, string?)
 	for _, Entry in Raw do
 		if type(Entry) ~= "table" then continue end
 
-		local Id = Entry.id
-		local Match = Entry.match
-		local Kind: string = Entry.type or "substring"
+		local Id = Entry.id or Entry.Id
+		local Match = Entry.match or Entry.Match
+		local Kind: string = Entry.type or Entry.Type or "substring"
 
 		if type(Id) ~= "string" or Id == "" then continue end
 		if type(Match) ~= "string" or Match == "" or #Match > Noise.MaximumMatchLength then continue end
@@ -146,6 +146,8 @@ function Noise.Merge(Rules: { Rule }?, Extra: { Rule }?): { Rule }
 		if Source == nil then return end
 
 		for _, Rule in Source do
+			if #Merged >= Noise.MaximumRules then return end
+
 			if Seen[Rule.Id] ~= nil then continue end
 
 			Seen[Rule.Id] = true
@@ -154,8 +156,8 @@ function Noise.Merge(Rules: { Rule }?, Extra: { Rule }?): { Rule }
 		end
 	end
 
-	Append(Rules)
 	Append(Extra)
+	Append(Rules)
 
 	return table.freeze(Merged)
 end

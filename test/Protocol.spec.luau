@@ -169,6 +169,18 @@ return function(t)
 			t.expect(Clean.exception[1].stacktrace.frames[1].vars).is(nil)
 		end)
 
+		t.test("survives keyed exceptions and frames", function()
+			local Clean = Protocol.Sanitize({ exception = { bad = { value = "boom" } } })
+
+			t.expect(#Clean.exception).is(0)
+
+			Clean = Protocol.Sanitize({
+				exception = { { value = "boom", stacktrace = { frames = { bad = { lineno = 1 } } } } },
+			})
+
+			t.expect(#Clean.exception[1].stacktrace.frames).is(0)
+		end)
+
 		t.test("rejects non-table exception entries", function()
 			local Clean = Protocol.Sanitize({ exception = { "not a table", 42 } })
 

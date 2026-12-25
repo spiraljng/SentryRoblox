@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.5.0 - 2026-12-24
+
+### Fixed
+
+- `ExtraRules` written as `{ Id, Match, Type }`, the documented form, were dropped without a word. Both spellings work now, and unusable rules are counted in the output
+- Clients ignored the noise rules the server pushed to them, for the same reason, so known noise still spent the relay budget
+- A malformed relay packet could raise an error inside the SDK on the server, which was then reported as a server error
+- An `ExtraRules` entry with the same `Id` as a built-in rule replaces it now, as documented. The built-in one used to win
+- The client half dropped any warning that mentioned `SentryRoblox`, not just the SDK's own output
+- `TrackSessions` no longer sends sessions from Studio while `SendStudioEvents` is off. `TrackStudio = true` still opts in
+
+### Added
+
+- Client errors are dropped when a stack frame does not start at something under `game`, or when there is no usable traceback. This catches injected code that was loaded under a name. `SentryClientRelay({ RejectForeignFrames = false })` turns it off
+- Events that fail to send because the request failed, or the server answered 408 or 5xx, are kept and sent again. The wait starts at 5 seconds and doubles up to 2 minutes. At most 50 events wait, for at most 10 minutes, and they are lost if the server closes first. `SentryRoblox:GetClient():Flush(Timeout)` sends them right away
+- `ScriptContextError` and `LogServiceMessageOut` send the same error or warning at most 10 times per 60 seconds on each server, so event counts for a looping error are lower than the real number. `RepeatLimit` and `RepeatWindow` change it
+
+### Changed
+
+- The relay keeps only the message, the level and the first exception of a client event, which is all the client half ever sends. Forged tags, fingerprints and contexts no longer get through
+
 ## 2.4.0 - 2026-11-14
 
 ### Changed

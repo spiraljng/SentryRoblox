@@ -1,11 +1,14 @@
-local Noise = require(script.Parent.Detection.Noise)
+local Capture = require(script.Parent:WaitForChild("Capture"))
 local Policy = require(script.Parent.Detection.Policy)
+local Repeats = require(script.Parent.Detection.Repeats)
 local Types = require(script.Parent:WaitForChild("Types"))
 
 export type Options = {
 	Levels: { string }?,
 	IgnorePatterns: { string }?,
 	SelfFilter: boolean?,
+	RepeatLimit: number?,
+	RepeatWindow: number?,
 }
 
 local DefaultLevels = { "MessageWarning" }
@@ -16,8 +19,6 @@ local LevelByMessageType: { [string]: Types.Level } = {
 	MessageInfo = "info",
 	MessageOutput = "debug",
 }
-
-local SelfPattern = "[SentryRoblox]"
 
 local function LogServiceMessageOut(Options: Options?): Types.Integration
 	local Settings: Options = Options or {}
@@ -38,19 +39,21 @@ local function LogServiceMessageOut(Options: Options?): Types.Integration
 		Realm = "Shared",
 		Setup = function(Context: Types.Context)
 			local LogService = Context.Services.LogService
+			local Clock = Context.Services.Clock or os.clock
+			local Tracker = Repeats.new(Settings.RepeatLimit, Settings.RepeatWindow)
 
 			local Connection = LogService.MessageOut:Connect(function(Message: string, MessageType: Enum.MessageType)
 				local Level: Types.Level? = ShouldCapture(MessageType)
 
 				if Level == nil then return end
 
-				if SelfFilter and string.find(Message, SelfPattern, 1, true) ~= nil then return end
+				if SelfFilter and Capture.IsOwnOutput(Message) then return end
 
-				if Policy.IsInternalText(Message) then return end
-
-				if Noise.IsBlocked(Message) ~= nil then return end
+				if Capture.IsNoise(Message) then return end
 
 				if Policy.MatchesAny(Message, IgnorePatterns) then return end
+
+				if not Repeats.Allow(Tracker, Repeats.Key(Message), Clock()) then return end
 
 				Context.Hub:CaptureMessage(Message, Level)
 			end)

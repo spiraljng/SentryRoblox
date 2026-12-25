@@ -1,14 +1,15 @@
-local Noise = require(script.Parent.Detection.Noise)
+local Capture = require(script.Parent:WaitForChild("Capture"))
 local Policy = require(script.Parent.Detection.Policy)
+local Repeats = require(script.Parent.Detection.Repeats)
 local Types = require(script.Parent:WaitForChild("Types"))
 
 export type Options = {
 	Filter: any?,
 	ExtraInternalPatterns: { string }?,
 	RejectTraceless: boolean?,
+	RepeatLimit: number?,
+	RepeatWindow: number?,
 }
-
-local LocationPrefix = "^[^:]+:%d+: (.+)$"
 
 local function ScriptContextError(Options: Options?): Types.Integration
 	local Settings: Options = Options or {}
@@ -30,32 +31,21 @@ local function ScriptContextError(Options: Options?): Types.Integration
 
 			if Settings.RejectTraceless ~= nil then Filter.RejectTraceless = Settings.RejectTraceless end
 
+			local Clock = Context.Services.Clock or os.clock
+			local Tracker = Repeats.new(Settings.RepeatLimit, Settings.RepeatWindow)
+
 			local ExtraPatterns = Settings.ExtraInternalPatterns
 
 			local Connection = ScriptContext.Error:Connect(function(Message: string, TracebackText: string, Origin: any)
 				if ExtraPatterns ~= nil and Policy.MatchesAny(Message, ExtraPatterns) then return end
 
-				local Keep = Policy.Decide(Origin, TracebackText, Root, Filter)
+				local Event = Capture.Error(Message, TracebackText, Origin, Root, Filter)
 
-				if not Keep then return end
+				if Event == nil then return end
 
-				if Noise.IsBlocked(Message) ~= nil or Noise.IsBlocked(TracebackText) ~= nil then return end
+				if not Repeats.Allow(Tracker, Repeats.Key(Message, TracebackText), Clock()) then return end
 
-				local Clean = string.match(Message, LocationPrefix) or Message
-
-				Context.Hub:CaptureEvent({
-					level = "error",
-					exception = {
-						{
-							type = "Error",
-							value = Clean,
-							mechanism = {
-								type = "generic",
-								handled = false,
-							},
-						},
-					},
-				}, {
+				Context.Hub:CaptureEvent(Event, {
 					traceback = TracebackText,
 					origin = Origin,
 					message = Message,

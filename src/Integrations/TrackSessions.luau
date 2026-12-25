@@ -15,6 +15,16 @@ local function TrackSessions(Options: Options?): Types.Integration
 			local HttpService = Context.Services.HttpService
 			local DateTime = Context.Services.DateTime
 			local RunService = Context.Services.RunService
+			local SdkOptions = Context.Options
+
+			if
+				Settings.TrackStudio ~= true
+				and SdkOptions ~= nil
+				and SdkOptions.SendStudioEvents == false
+				and RunService:IsStudio()
+			then
+				return nil
+			end
 
 			local Sessions: { [Player]: Types.Hub } = {}
 			local Connections: { RBXScriptConnection } = {}
